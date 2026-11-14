@@ -1,0 +1,132 @@
+---
+title: "Cross experiment (Experiment 1 implicit vs Experiment 2 explicit): benefit ANOVA"
+output: github_document
+---
+
+```{r, message=FALSE, warning=FALSE}
+library(ez)
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(afex)
+library(emmeans)
+```
+
+```{r}
+experiment_folder <- file.path("..", "..")
+experiment_name   <- "Cross experiment"
+
+group_folder <- file.path(experiment_folder, "dataset")
+
+benefit_file <- file.path(group_folder, "cross_experiment_benefit_long.tsv")
+```
+
+# Benefit ANOVA: group (between) x experiment (between) x frequency (within)
+
+```{r}
+benefit <- read.delim(benefit_file)
+
+# "sub" (sub-01, sub-02, ...) repeats across groups and experiments,
+# so make a unique participant id from subject x group x experiment
+benefit$sub <- paste(benefit$sub, benefit$group, benefit$experiment, sep = "-")
+
+benefit$sub        <- factor(benefit$sub)
+benefit$group      <- factor(benefit$group)
+benefit$experiment <- factor(benefit$experiment, levels = c("experiment_1", "experiment_2"))
+benefit$frequency  <- factor(benefit$frequency, levels = c("hf", "lf"))
+head(benefit)
+
+# each participant should have exactly one hf and one lf benefit
+stopifnot(all(table(benefit$sub) == 2))
+table(benefit$group, benefit$experiment) / 2   # number of participants per cell
+
+anova_result <- ezANOVA(
+  data     = benefit,
+  dv       = rt_benefit,
+  wid      = sub,
+  within   = .(frequency),
+  between  = .(group, experiment),
+  detailed = TRUE,
+  type     = 3
+)
+anova_result$ANOVA
+```
+
+# Simple effects: experiment | group and frequency | group
+
+Follow-ups for the significant group x experiment and group x frequency interactions,
+taken directly from the full model.
+
+```{r}
+fit_all <- aov_ez(
+  id      = "sub",
+  dv      = "rt_benefit",
+  data    = benefit,
+  between = c("group", "experiment"),
+  within  = "frequency",
+  type    = 3
+)
+
+# experiment | group: experiment_2 - experiment_1 (benefit averaged over hf and lf)
+emm_exp <- emmeans(fit_all, ~ experiment | group, model = "multivariate")
+exp_by_group <- as.data.frame(contrast(emm_exp, method = "revpairwise", adjust = "none"))
+exp_by_group$p_fdr <- p.adjust(exp_by_group$p.value, method = "BH")
+
+# frequency | group: hf - lf (averaged over experiment 1 and 2)
+emm_freq <- emmeans(fit_all, ~ frequency | group, model = "multivariate")
+freq_by_group <- as.data.frame(contrast(emm_freq, method = "pairwise", adjust = "none"))
+freq_by_group$p_fdr <- p.adjust(freq_by_group$p.value, method = "BH")
+
+emm_exp
+exp_by_group
+emm_freq
+freq_by_group
+```
+
+# Effect size (Cohen's d) and 95% CI
+
+```{r}
+library(effectsize)
+
+benefit_wide <- benefit %>%
+  pivot_wider(id_cols = c(sub, group, experiment), names_from = frequency, values_from = rt_benefit) %>%
+  mutate(mean_benefit = (hf + lf) / 2,
+         hf_minus_lf  = hf - lf)
+
+effect_exp_by_group  <- data.frame()
+effect_freq_by_group <- data.frame()
+
+for (g in levels(benefit$group)) {
+
+  one_group <- benefit_wide[benefit_wide$group == g, ]
+
+  # experiment | group (independent samples, pooled SD): d = (mean_exp2 - mean_exp1) / sd_pooled
+  x2 <- one_group$mean_benefit[one_group$experiment == "experiment_2"]
+  x1 <- one_group$mean_benefit[one_group$experiment == "experiment_1"]
+  tt <- t.test(x2, x1, var.equal = TRUE)
+  d  <- cohens_d(x2, x1, pooled_sd = TRUE, ci = 0.95)
+  effect_exp_by_group <- rbind(effect_exp_by_group, data.frame(
+    group = g, contrast = "experiment_2 - experiment_1", n_exp1 = length(x1), n_exp2 = length(x2),
+    mean_exp1 = mean(x1), mean_exp2 = mean(x2), mean_diff = mean(x2) - mean(x1),
+    ci95_low = tt$conf.int[1], ci95_high = tt$conf.int[2],
+    d = d$Cohens_d, d_ci95_low = d$CI_low, d_ci95_high = d$CI_high
+  ))
+
+  # frequency | group (paired, both experiments pooled): d_z = mean(hf - lf) / sd(hf - lf)
+  diff <- one_group$hf_minus_lf
+  tt   <- t.test(diff, mu = 0)
+  d    <- cohens_d(diff, mu = 0, ci = 0.95)
+  effect_freq_by_group <- rbind(effect_freq_by_group, data.frame(
+    group = g, contrast = "hf - lf", n = length(diff),
+    mean_diff = mean(diff), ci95_low = tt$conf.int[1], ci95_high = tt$conf.int[2],
+    d_z = d$Cohens_d, d_ci95_low = d$CI_low, d_ci95_high = d$CI_high
+  ))
+}
+
+effect_exp_by_group
+effect_freq_by_group
+```
+
+```{r}
+knitr::knit("1_group_anova.rmd", "1_group_anova.md")
+```

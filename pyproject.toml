@@ -1,0 +1,16 @@
+[project]
+name = "distractor-ignoring-aging"
+version = "0.1.0"
+description = "Data cleaning and analysis for distractor-ignoring experiments in younger and older adults"
+requires-python = ">=3.12"
+dependencies = [
+    "matplotlib>=3.11.2",
+    "numpy>=2.5.4",
+    "pandas>=3",
+    "scipy>=1.18.1",
+]
+
+[dependency-groups]
+dev = [
+    "ipykernel>=7.4.0",
+]

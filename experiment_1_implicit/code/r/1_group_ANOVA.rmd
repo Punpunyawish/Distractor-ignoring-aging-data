@@ -1,0 +1,149 @@
+---
+title: "Experiment 1 (implicit): group ANOVA"
+output: github_document
+---
+
+```{r, message=FALSE, warning=FALSE}
+options(width = 120)
+library(ez)
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(afex)
+library(emmeans)
+```
+
+```{r}
+experiment_folder <- file.path("..", "..")
+experiment_name   <- "Experiment 1 (implicit)"
+
+group_folder <- file.path(experiment_folder, "dataset", "group_data")
+
+median_file  <- file.path(group_folder, "group_median_long.tsv")
+benefit_file <- file.path(group_folder, "group_benefit.tsv")
+```
+
+```{r}
+median_rt <- read.delim(median_file)
+
+median_rt$sub       <- factor(median_rt$sub)
+median_rt$group     <- factor(median_rt$group)
+median_rt$frequency <- factor(median_rt$frequency)
+median_rt$valid     <- factor(median_rt$valid)
+head(median_rt)
+
+anova_result <- ezANOVA(
+  data     = median_rt,
+  dv       = rt_median,
+  wid      = sub,
+  within   = .(frequency, valid),
+  between  = .(group),
+  detailed = TRUE,
+  type     = 3
+)
+anova_result$ANOVA
+```
+
+# Benefit
+
+```{r}
+benefit_wide <- read.delim(benefit_file)
+
+benefit <- benefit_wide %>%
+  select(sub   = group.subject,
+         group = group,
+         hf    = hf_benefit_median,
+         lf    = lf_benefit_median) %>%
+  pivot_longer(cols = c(hf, lf), names_to = "frequency", values_to = "benefit")
+
+benefit$sub       <- factor(benefit$sub)
+benefit$group     <- factor(benefit$group)
+benefit$frequency <- factor(benefit$frequency)
+head(benefit)
+```
+
+```{r}
+benefit$frequency <- factor(benefit$frequency, levels = c("hf", "lf"))
+benefit_vs_zero <- data.frame()
+hf_vs_lf        <- data.frame()
+```
+
+```{r}
+for (g in levels(benefit$group)) {
+
+  one_group <- droplevels(benefit[benefit$group == g, ])
+
+  fit_group <- aov_ez(
+    id     = "sub",
+    dv     = "benefit",
+    data   = one_group,
+    within = "frequency",
+    type   = 3
+  )
+
+  emm_freq <- emmeans(fit_group, ~ frequency, model = "multivariate")
+
+  vs_zero <- as.data.frame(test(emm_freq, null = 0))
+  vs_zero$group <- g
+
+  hf_lf <- as.data.frame(contrast(emm_freq, method = "pairwise", adjust = "none"))
+  hf_lf$group <- g
+
+  benefit_vs_zero <- rbind(benefit_vs_zero, vs_zero)
+  hf_vs_lf <- rbind(hf_vs_lf, hf_lf)
+}
+```
+
+```{r}
+benefit_vs_zero$p_fdr <- p.adjust(benefit_vs_zero$p.value, method = "BH")
+hf_vs_lf$p_fdr        <- p.adjust(hf_vs_lf$p.value, method = "BH")
+
+# SD = SE * sqrt(n), with n = df + 1
+benefit_vs_zero$SD <- benefit_vs_zero$SE * sqrt(benefit_vs_zero$df + 1)
+hf_vs_lf$SD        <- hf_vs_lf$SE * sqrt(hf_vs_lf$df + 1)
+
+benefit_vs_zero
+hf_vs_lf
+```
+# Effect size (Cohen's d) and 95% CI
+
+```{r}
+library(effectsize)
+
+effect_vs_zero <- data.frame()
+effect_hf_lf   <- data.frame()
+
+for (g in levels(benefit$group)) {
+
+  one_group <- benefit_wide[benefit_wide$group == g, ]
+
+  # benefit vs 0 (one-sample): d = mean / sd
+  for (f in c("hf", "lf")) {
+    x  <- one_group[[paste0(f, "_benefit_median")]]
+    tt <- t.test(x, mu = 0)
+    d  <- cohens_d(x, mu = 0, ci = 0.95)
+    effect_vs_zero <- rbind(effect_vs_zero, data.frame(
+      group = g, frequency = f, n = length(x),
+      mean = mean(x), ci95_low = tt$conf.int[1], ci95_high = tt$conf.int[2],
+      d = d$Cohens_d, d_ci95_low = d$CI_low, d_ci95_high = d$CI_high
+    ))
+  }
+
+  # hf vs lf (paired): d_z = mean(hf - lf) / sd(hf - lf)
+  diff <- one_group$hf_benefit_median - one_group$lf_benefit_median
+  tt   <- t.test(diff, mu = 0)
+  d    <- cohens_d(diff, mu = 0, ci = 0.95)
+  effect_hf_lf <- rbind(effect_hf_lf, data.frame(
+    group = g, contrast = "hf - lf", n = length(diff),
+    mean_diff = mean(diff), ci95_low = tt$conf.int[1], ci95_high = tt$conf.int[2],
+    d_z = d$Cohens_d, d_ci95_low = d$CI_low, d_ci95_high = d$CI_high
+  ))
+}
+
+effect_vs_zero
+effect_hf_lf
+```
+
+```{r}
+knitr::knit("1_group_ANOVA.rmd", "1_group_ANOVA.md")
+```
