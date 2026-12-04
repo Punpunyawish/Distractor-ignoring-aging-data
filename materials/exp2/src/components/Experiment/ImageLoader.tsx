@@ -1,0 +1,66 @@
+import Image from "next/image";
+
+export default function ImageLoader() {
+  return (
+    <>
+      <div className="absolute invisible -z-10">
+        <Image
+          src={"/overlay/up.png"}
+          width={175}
+          height={175}
+          alt="Spinner"
+          priority
+        />
+        <Image
+          src={"/overlay/down.png"}
+          width={175}
+          height={175}
+          alt="Spinner"
+          priority
+        />
+        <Image
+          src={"/overlay/right.png"}
+          width={175}
+          height={175}
+          alt="Spinner"
+          priority
+        />
+        <Image
+          src={"/overlay/left.png"}
+          width={175}
+          height={175}
+          alt="Spinner"
+          priority
+        />
+        <Image
+          src={"/overlay/full.png"}
+          width={175}
+          height={175}
+          alt="Spinner"
+          priority
+        />
+        <Image
+          src={"/overlay/none.png"}
+          width={175}
+          height={175}
+          alt="Spinner"
+          priority
+        />
+        <Image
+          src={"/overlay/noise.png"}
+          width={175}
+          height={175}
+          alt="Spinner"
+          priority
+        />
+        <Image
+          src={"/overlay/patch.png"}
+          width={175}
+          height={175}
+          alt="Spinner"
+          priority
+        />
+      </div>
+    </>
+  );
+}

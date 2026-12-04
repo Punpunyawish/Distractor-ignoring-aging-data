@@ -1,0 +1,81 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+.container {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 90%;
+  width: 100%;
+}
+
+.box {
+  position:absolute;
+  width: 500px;
+  height: 500px;
+}
+
+.sub-box{
+  position: relative;
+  width: 150px;
+  height: 150px;
+  bottom: 100px;
+  left: 175px;
+}
+
+.rotate1{
+  rotate: 45deg;
+}
+
+.rotate2{
+  rotate: 90deg;
+}
+
+.rotate3{
+  rotate: 135deg;
+}
+
+.rotate4{
+  rotate: 180deg;
+}
+
+.rotate5{
+  rotate: 225deg;
+}
+
+.rotate6{
+  rotate: 270deg;
+}
+
+.rotate7{
+  rotate: 315deg;
+}
+
+.srotate1{
+  rotate: -45deg;
+}
+
+.srotate2{
+  rotate: -90deg;
+}
+
+.srotate3{
+  rotate: -135deg;
+}
+
+.srotate4{
+  rotate: -180deg;
+}
+
+.srotate5{
+  rotate: -225deg;
+}
+
+.srotate6{
+  rotate: -270deg;
+}
+
+.srotate7{
+  rotate: -315deg;
+}
